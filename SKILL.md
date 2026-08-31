@@ -3,7 +3,6 @@ name: xiaohongshu-skills
 description: |
   小红书自动化技能集合。支持认证登录、内容发布、搜索发现、社交互动、复合运营。
   当用户要求操作小红书（发布、搜索、评论、登录、分析、点赞、收藏）时触发。
-version: 1.0.0
 metadata:
   openclaw:
     requires:
@@ -44,7 +43,7 @@ metadata:
 
 ## 全局约束
 
-- 所有操作前应确认登录状态（通过 `check-login`）。
+- 除读取公开分享链接外，操作前应确认登录状态（通过 `check-login`）。
 - 发布和评论操作必须经过用户确认后才能执行。
 - 文件路径必须使用绝对路径。
 - CLI 输出为 JSON 格式，结构化呈现给用户。
@@ -83,6 +82,7 @@ metadata:
 | `cli.py list-feeds` | 获取首页推荐 Feed |
 | `cli.py search-feeds` | 关键词搜索笔记 |
 | `cli.py get-feed-detail` | 获取笔记完整内容和评论 |
+| `cli.py get-share-detail` | 从公开分享链接获取笔记，可选下载全部图片 |
 | `cli.py user-profile` | 获取用户主页信息 |
 
 ### xhs-interact — 社交互动
@@ -106,39 +106,43 @@ metadata:
 # 1. 启动 Chrome
 python scripts/chrome_launcher.py
 
-# 2. 检查登录状态
+# 2. 用户直接提供公开分享链接时，可先尝试免登录读取
+python scripts/cli.py get-share-detail \
+  --url "https://xhslink.com/o/SHORT_CODE" --download-images
+
+# 3. 搜索、互动等其他操作先检查登录状态
 python scripts/cli.py check-login
 
-# 3. 登录（如需要）
+# 4. 登录（如需要）
 python scripts/cli.py login
 
-# 4. 搜索笔记
+# 5. 搜索笔记
 python scripts/cli.py search-feeds --keyword "关键词"
 
-# 5. 查看笔记详情
+# 6. 查看笔记详情
 python scripts/cli.py get-feed-detail \
   --feed-id FEED_ID --xsec-token XSEC_TOKEN
 
-# 6. 发布图文
+# 7. 发布图文
 python scripts/cli.py publish \
   --title-file title.txt \
   --content-file content.txt \
   --images "/abs/path/pic1.jpg"
 
-# 7. 发表评论
+# 8. 发表评论
 python scripts/cli.py post-comment \
   --feed-id FEED_ID \
   --xsec-token XSEC_TOKEN \
   --content "评论内容"
 
-# 8. 点赞
+# 9. 点赞
 python scripts/cli.py like-feed \
   --feed-id FEED_ID --xsec-token XSEC_TOKEN
 ```
 
 ## 失败处理
 
-- **未登录**：提示用户执行登录流程（xhs-auth）。
+- **未登录**：公开分享链接先用 `get-share-detail`；搜索、互动或登录墙内容再进入 xhs-auth。
 - **Chrome 未启动**：使用 `chrome_launcher.py` 启动浏览器。
 - **操作超时**：检查网络连接，适当增加等待时间。
 - **频率限制**：降低操作频率，增大间隔。

@@ -3,7 +3,6 @@ name: xhs-explore
 description: |
   小红书内容发现与分析技能。搜索笔记、浏览首页、查看详情、获取用户资料。
   当用户要求搜索小红书、查看笔记详情、浏览首页、查看用户主页时触发。
-version: 1.0.0
 metadata:
   openclaw:
     requires:
@@ -36,6 +35,7 @@ metadata:
 | `list-feeds` | 获取首页推荐 Feed |
 | `search-feeds` | 关键词搜索笔记（支持筛选） |
 | `get-feed-detail` | 获取笔记完整内容和评论 |
+| `get-share-detail` | 从公开分享链接获取笔记详情，可选下载全部图片 |
 | `user-profile` | 获取用户主页信息 |
 
 ---
@@ -59,6 +59,18 @@ metadata:
 - CLI 输出为 JSON 格式。
 
 ## 工作流程
+
+### 公开分享链接（优先用于用户直接提供的链接）
+
+```bash
+python scripts/cli.py get-share-detail \
+  --url "https://xhslink.com/o/SHORT_CODE" \
+  --download-images \
+  --output-dir "/tmp/xhs-note-images"
+```
+
+- 该路径只读取分享页已公开给浏览器的正文和媒体，不绕过私密、删除、登录墙或风控。
+- 若公开数据可用，不要求预先登录；若返回登录/风控错误，再转入认证流程。
 
 ### 首页 Feed 列表
 

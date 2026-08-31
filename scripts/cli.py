@@ -444,6 +444,33 @@ def cmd_get_feed_detail(args: argparse.Namespace) -> None:
         browser.close()
 
 
+def cmd_get_share_detail(args: argparse.Namespace) -> None:
+    """从公开分享链接获取笔记详情，可选下载全部图片。"""
+    from image_downloader import process_images
+    from xhs.feed_detail import get_share_detail
+
+    browser, page = _connect(args)
+    try:
+        detail, resolved_url = get_share_detail(page, args.url)
+        result = detail.to_dict()
+        result["shareUrl"] = args.url
+        result["resolvedUrl"] = resolved_url
+
+        if args.download_images:
+            image_urls = [
+                image.get("urlDefault", "")
+                for image in result.get("note", {}).get("imageList", [])
+                if image.get("urlDefault")
+            ]
+            result["imagePaths"] = process_images(image_urls, save_dir=args.output_dir)
+
+        _output(result)
+    except Exception as e:
+        _output({"success": False, "error": str(e), "shareUrl": args.url}, exit_code=2)
+    finally:
+        browser.close()
+
+
 def cmd_user_profile(args: argparse.Namespace) -> None:
     """获取用户主页。"""
     from xhs.user_profile import get_user_profile
@@ -904,6 +931,16 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_argument("--scroll-speed", default="normal", help="slow|normal|fast")
     sub.add_argument("--keyword", default="篮球", help="风控重试时的搜索关键词")
     sub.set_defaults(func=cmd_get_feed_detail)
+
+    # get-share-detail
+    sub = subparsers.add_parser(
+        "get-share-detail",
+        help="从公开小红书分享链接获取笔记详情（可免登录）",
+    )
+    sub.add_argument("--url", required=True, help="xhslink.com 或 xiaohongshu.com 分享链接")
+    sub.add_argument("--download-images", action="store_true", help="下载笔记中的全部图片")
+    sub.add_argument("--output-dir", help="图片输出目录（默认 ~/.xhs/images）")
+    sub.set_defaults(func=cmd_get_share_detail)
 
     # user-profile
     sub = subparsers.add_parser("user-profile", help="获取用户主页")

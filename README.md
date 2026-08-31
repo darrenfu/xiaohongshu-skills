@@ -117,6 +117,12 @@ python scripts/cli.py search-feeds \
 python scripts/cli.py get-feed-detail \
   --feed-id FEED_ID --xsec-token XSEC_TOKEN
 
+# 从公开分享链接获取详情（可免登录）并下载全部图片
+python scripts/cli.py get-share-detail \
+  --url "https://xhslink.com/o/SHORT_CODE" \
+  --download-images \
+  --output-dir "/tmp/xhs-note-images"
+
 # 图文发布（分步：填写 → 预览 → 确认）
 python scripts/cli.py fill-publish \
   --title-file title.txt \
@@ -155,6 +161,7 @@ python scripts/cli.py post-comment --feed-id FEED_ID --xsec-token XSEC_TOKEN --c
 | `list-feeds` | 获取首页推荐 Feed |
 | `search-feeds` | 关键词搜索笔记（支持排序/类型/时间/范围/位置筛选） |
 | `get-feed-detail` | 获取笔记完整内容和评论 |
+| `get-share-detail` | 从公开分享链接获取笔记，可选下载全部图片 |
 | `user-profile` | 获取用户主页信息和帖子列表 |
 | `post-comment` | 对笔记发表评论 |
 | `reply-comment` | 回复指定评论 |

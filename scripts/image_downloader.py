@@ -20,6 +20,8 @@ _USER_AGENT = (
 # 已知图片扩展名
 _IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".svg"}
 
+_XHS_CDN_SUFFIX = ".xhscdn.com"
+
 
 def is_image_url(path: str) -> bool:
     """判断字符串是否为图片/媒体 URL。"""
@@ -59,15 +61,17 @@ class ImageDownloader:
             return existing
 
         # 下载
-        parsed = urlparse(image_url)
+        request_url = _normalize_image_url(image_url)
         headers = {
             "User-Agent": _USER_AGENT,
-            "Referer": f"{parsed.scheme}://{parsed.hostname}/",
+            # XHS CDN 校验内容页来源；以 CDN 自身为 Referer 会返回 403。
+            "Referer": "https://www.xiaohongshu.com/",
+            "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
         }
 
-        resp = self._session.get(image_url, headers=headers)
+        resp = self._session.get(request_url, headers=headers)
         if resp.status_code != 200:
-            raise RuntimeError(f"下载失败 (status={resp.status_code}): {image_url}")
+            raise RuntimeError(f"下载失败 (status={resp.status_code}): {request_url}")
 
         # 保存
         with open(filepath, "wb") as f:
@@ -103,6 +107,15 @@ class ImageDownloader:
             if filename.startswith(prefix):
                 return os.path.join(self.save_path, filename)
         return None
+
+
+def _normalize_image_url(image_url: str) -> str:
+    """小红书页面状态偶尔仍下发 HTTP CDN URL，但 CDN 实际要求 HTTPS。"""
+    parsed = urlparse(image_url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme == "http" and host.endswith(_XHS_CDN_SUFFIX):
+        return parsed._replace(scheme="https").geturl()
+    return image_url
 
 
 def process_images(images: list[str], save_dir: str | None = None) -> list[str]:
