@@ -8,6 +8,7 @@ import random
 import re
 import time
 import urllib.parse
+from urllib.parse import urlparse
 
 from .cdp import Page
 from .errors import NoFeedDetailError, PageNotAccessibleError
@@ -71,6 +72,15 @@ _SCAN_QRCODE_KEYWORDS = [
 
 _REPLY_COUNT_RE = re.compile(r"展开\s*(\d+)\s*条回复")
 _TOTAL_COMMENT_RE = re.compile(r"共(\d+)条评论")
+
+_ALLOWED_SHARE_HOSTS = {
+    "xhslink.com",
+    "www.xhslink.com",
+    "xiaohongshu.com",
+    "www.xiaohongshu.com",
+}
+
+_NOTE_ID_PATH_RE = re.compile(r"/(?:explore|discovery/item)/([0-9a-fA-F]+)")
 
 
 def get_feed_detail(
@@ -145,6 +155,67 @@ def get_feed_detail(
             logger.warning("加载全部评论失败: %s", e)
 
     return _extract_feed_detail(page, feed_id)
+
+
+def get_share_detail(page: Page, share_url: str) -> tuple[FeedDetailResponse, str]:
+    """从公开小红书分享链接读取笔记详情，不要求预先登录。
+
+    该路径只读取分享页已向浏览器公开的 ``__INITIAL_STATE__``；若页面
+    本身要求登录、已删除、私密或触发风控，仍会正常失败。
+
+    Returns:
+        ``(detail, resolved_url)``。
+    """
+    _validate_share_url(share_url)
+
+    logger.info("打开公开分享链接: %s", share_url)
+    page.navigate(share_url)
+    page.wait_for_load()
+
+    resolved_url = _wait_for_share_redirect(page)
+    _validate_share_url(resolved_url)
+    page.wait_for_load()
+    page.wait_dom_stable()
+    sleep_random(500, 900)
+
+    feed_id = _extract_note_id_from_url(resolved_url)
+    try:
+        return _extract_feed_detail(page, feed_id), resolved_url
+    except NoFeedDetailError:
+        # 只在提取失败后检查错误页；公开页可能同时带有登录弹窗，
+        # 不应因弹窗存在就丢弃已经下发的笔记数据。
+        error_text = page.get_element_text(ACCESS_ERROR_WRAPPER)
+        if error_text and error_text.strip():
+            raise PageNotAccessibleError(error_text.strip())
+        raise
+
+
+def _validate_share_url(url: str) -> None:
+    """限制分享链接域名，避免 CLI 成为通用的本地/SSRF 导航器。"""
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme not in {"http", "https"} or host not in _ALLOWED_SHARE_HOSTS:
+        raise ValueError("仅支持 xhslink.com 或 xiaohongshu.com 的 http(s) 分享链接")
+
+
+def _wait_for_share_redirect(page: Page, timeout: float = 12.0) -> str:
+    """等待 xhslink.com 短链跳转，返回浏览器最终 URL。"""
+    deadline = time.monotonic() + timeout
+    last_url = ""
+    while time.monotonic() < deadline:
+        current = page.evaluate("window.location.href") or ""
+        if current:
+            last_url = str(current)
+            host = (urlparse(last_url).hostname or "").lower()
+            if host not in {"xhslink.com", "www.xhslink.com"}:
+                return last_url
+        time.sleep(0.2)
+    return last_url
+
+
+def _extract_note_id_from_url(url: str) -> str:
+    match = _NOTE_ID_PATH_RE.search(urlparse(url).path)
+    return match.group(1) if match else ""
 
 
 # ========== 页面检查 ==========
@@ -281,7 +352,19 @@ def _extract_feed_detail(page: Page, feed_id: str) -> FeedDetailResponse:
         raise NoFeedDetailError()
 
     note_detail_map = json.loads(result)
-    note_data = note_detail_map.get(feed_id)
+    note_data = note_detail_map.get(feed_id) if feed_id else None
+    if not note_data:
+        # 分享页与 explore 页的 map key 偶尔不同（如加了前缀），
+        # 优先按 note.noteId 匹配，只有单条数据时再安全回退。
+        for candidate in note_detail_map.values():
+            if not isinstance(candidate, dict):
+                continue
+            candidate_note = candidate.get("note", {})
+            if feed_id and candidate_note.get("noteId") == feed_id:
+                note_data = candidate
+                break
+        if not note_data and len(note_detail_map) == 1:
+            note_data = next(iter(note_detail_map.values()))
     if not note_data:
         raise NoFeedDetailError()
 
